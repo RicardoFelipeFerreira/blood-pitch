@@ -1,0 +1,1009 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bloo · da contagem de leucócitos ao copiloto de hemograma</title>
+<meta name="description" content="Pitch do Bloo, evolução do LeukoCounter: IA agentiva sobre o vídeo do microscópio para contagem de leucócitos, avaliação de hemácias e ensino de hemograma.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='46' fill='%23e5484d'/%3E%3Ccircle cx='50' cy='50' r='19' fill='%23ffc9c6'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#0c1020; --bg2:#10162a; --panel:#151c31; --panel2:#1b2440;
+  --line:rgba(255,255,255,.09); --line2:rgba(255,255,255,.16);
+  --text:#eef1f8; --muted:#aab2c8; --faint:#8089a6;
+  --red:#ff5d6c; --red-soft:rgba(255,93,108,.13);
+  --vio:#a78bff; --vio-soft:rgba(167,139,255,.15);
+  --blue:#5ec8f2; --blue-soft:rgba(94,200,242,.13);
+  --amber:#f5b85b; --amber-soft:rgba(245,184,91,.15);
+  --green:#4fd1a1; --green-soft:rgba(79,209,161,.14);
+  --radius:20px;
+  --sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+body{overflow:hidden;background:
+  radial-gradient(1200px 700px at 85% -10%, rgba(167,139,255,.10), transparent 60%),
+  radial-gradient(900px 600px at -10% 110%, rgba(255,93,108,.08), transparent 60%), var(--bg)}
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline}
+em{font-style:normal;color:var(--text);font-weight:600}
+
+/* ---------- palco 16:9 escalável ---------- */
+.stage{position:fixed;left:50%;top:50%;width:1600px;height:900px;transform-origin:50% 50%;transform:translate(-50%,-50%)}
+.progress{position:absolute;left:0;top:0;height:4px;width:0;border-radius:0 4px 4px 0;
+  background:linear-gradient(90deg,var(--red),var(--vio),var(--blue));transition:width .45s ease}
+.slide{position:absolute;inset:0;padding:70px 96px 112px;display:flex;flex-direction:column;
+  opacity:0;visibility:hidden;transform:translateY(16px);transition:opacity .45s ease,transform .45s ease,visibility .45s}
+.slide.active{opacity:1;visibility:visible;transform:none}
+html:not(.js) body{overflow:auto}
+html:not(.js) .stage{position:relative;left:auto;top:auto;transform:none;height:auto}
+html:not(.js) .slide{position:relative;opacity:1;visibility:visible;transform:none;height:900px}
+
+.deck-footer{position:absolute;left:96px;right:96px;bottom:34px;display:flex;align-items:center;justify-content:space-between;
+  font-size:16px;color:var(--faint);z-index:5}
+.deck-footer .brand{display:flex;align-items:center;gap:12px;font-weight:600;letter-spacing:.02em}
+.deck-footer .brand .wordmark{font-size:26px}
+.ctrl{display:flex;align-items:center;gap:14px}
+.ctrl .hint{margin-right:10px}
+.ctrl button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line2);background:var(--panel);color:var(--text);
+  font-size:20px;cursor:pointer;display:grid;place-items:center;transition:background .2s,border-color .2s}
+.ctrl button:hover{background:var(--panel2);border-color:var(--vio)}
+.ctrl button:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.counter{font-variant-numeric:tabular-nums;min-width:70px;text-align:center;color:var(--muted)}
+
+/* ---------- tipografia ---------- */
+.eyebrow{display:flex;align-items:center;gap:14px;font-size:16px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--faint)}
+.eyebrow .n{color:var(--red)}
+.eyebrow .sep{width:28px;height:2px;background:var(--line2);border-radius:2px}
+h1{font-size:68px;line-height:1.04;letter-spacing:-.025em;margin:26px 0 0;font-weight:750;max-width:820px}
+h2{font-size:52px;line-height:1.08;letter-spacing:-.022em;margin:16px 0 0;font-weight:750;max-width:1320px}
+h3{font-size:27px;line-height:1.2;margin:0 0 10px;font-weight:700;letter-spacing:-.01em}
+.lead{font-size:24px;line-height:1.45;color:var(--muted);max-width:1180px;margin:16px 0 0}
+.small{font-size:16px;color:var(--faint);line-height:1.45}
+.grad{background:linear-gradient(90deg,var(--red),var(--vio) 55%,var(--blue));-webkit-background-clip:text;background-clip:text;color:transparent}
+.content{flex:1;min-height:0;margin-top:34px}
+
+/* ---------- marca ---------- */
+.wordmark{display:inline-flex;align-items:baseline;font-weight:800;letter-spacing:-.045em;line-height:1;color:var(--text);white-space:nowrap}
+.wordmark .o{display:inline-block;width:.6em;height:.6em;margin-left:.035em;vertical-align:-.02em;align-self:baseline;position:relative;top:.015em}
+.wordmark.xl{font-size:150px;margin-top:22px}
+.wordmark.lg{font-size:118px}
+
+/* ---------- componentes ---------- */
+.card{background:linear-gradient(180deg,var(--panel),var(--bg2));border:1px solid var(--line);border-radius:var(--radius);padding:28px 30px;position:relative}
+.card p,.card li{font-size:20px;line-height:1.5;color:var(--muted);margin:0}
+.card p + p{margin-top:10px}
+.card.top-red{border-top:3px solid var(--red)}
+.card.top-vio{border-top:3px solid var(--vio)}
+.card.top-blue{border-top:3px solid var(--blue)}
+ul.clean{list-style:none;margin:0;padding:0}
+ul.clean li{position:relative;padding-left:22px;margin-top:9px}
+ul.clean li::before{content:"";position:absolute;left:2px;top:.62em;width:8px;height:8px;border-radius:50%;background:var(--faint)}
+.top-red ul.clean li::before{background:var(--red)}
+.top-vio ul.clean li::before{background:var(--vio)}
+.top-blue ul.clean li::before{background:var(--blue)}
+.top-amber ul.clean li::before{background:var(--amber)}
+.chips{display:flex;gap:12px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:8px;padding:7px 15px;border-radius:999px;font-size:16px;font-weight:650;border:1px solid var(--line2);color:var(--muted);background:rgba(255,255,255,.03)}
+.chip .dot{width:9px;height:9px;border-radius:50%}
+.chip.red{color:#ffc3c9;background:var(--red-soft);border-color:transparent}
+.chip.vio{color:#d9ceff;background:var(--vio-soft);border-color:transparent}
+.chip.blue{color:#c6ecfb;background:var(--blue-soft);border-color:transparent}
+.icon{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;margin-bottom:16px}
+.icon svg{width:26px;height:26px}
+.icon.red{background:var(--red-soft);color:var(--red)}
+.icon.vio{background:var(--vio-soft);color:var(--vio)}
+.icon.blue{background:var(--blue-soft);color:var(--blue)}
+.icon.amber{background:var(--amber-soft);color:var(--amber)}
+.note{display:flex;gap:14px;align-items:flex-start;padding:18px 24px;border-radius:16px;background:rgba(255,255,255,.035);border:1px solid var(--line);font-size:19px;line-height:1.45;color:var(--muted)}
+.note b{color:var(--text)}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:26px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:22px}
+
+/* ---------- campo de microscópio (SVG) ---------- */
+.field{display:block}
+.field text{font-family:var(--sans);font-weight:700}
+.field .cells{transition:filter .6s ease}
+.field.blurred .cells{filter:blur(3.2px)}
+
+/* ---------- 1. capa ---------- */
+.cover-grid{display:grid;grid-template-columns:1fr 600px;gap:40px;align-items:center;height:100%}
+.cover .lead{max-width:760px;font-size:24px}
+.cover .chips{margin-top:28px}
+.byline{margin-top:34px;font-size:18px;line-height:1.5;color:var(--faint)}
+.byline b{color:var(--muted);font-weight:650}
+.ocular{position:relative;width:600px;height:600px}
+.ocular .field{width:560px;height:560px;margin:20px;filter:drop-shadow(0 30px 80px rgba(255,93,108,.18))}
+.ocular .halo{position:absolute;inset:0;border-radius:50%;border:1px dashed rgba(255,255,255,.12)}
+.ocular .scan{position:absolute;inset:6px;border-radius:50%;border:2px solid transparent;border-top-color:rgba(94,200,242,.7);border-right-color:rgba(94,200,242,.18);animation:spin 6s linear infinite}
+.float{position:absolute;padding:10px 16px;border-radius:14px;background:rgba(16,22,42,.86);border:1px solid var(--line2);font-size:16px;color:var(--muted);backdrop-filter:blur(6px);box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.float b{color:var(--text)}
+.float .k{display:block;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);margin-bottom:3px;font-weight:700}
+.f1{left:-36px;top:70px}.f2{right:-24px;top:250px}.f3{left:10px;bottom:40px}
+.cover .field .cells{animation:drift 22s ease-in-out infinite alternate}
+@keyframes drift{from{transform:translate(0,0)}to{transform:translate(-14px,10px)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+.pulse{animation:pulse 2.4s ease-in-out infinite}
+
+/* ---------- 2. problema ---------- */
+.flow{display:flex;align-items:stretch;gap:0;margin-top:6px}
+.flow .step{flex:1;padding:22px 24px;border-radius:18px;background:var(--panel);border:1px solid var(--line);font-size:19px;line-height:1.4;color:var(--muted)}
+.flow .step b{display:block;color:var(--text);font-size:21px;margin-bottom:4px}
+.flow .step.hot{border-color:rgba(255,93,108,.5);background:linear-gradient(180deg,rgba(255,93,108,.12),var(--panel))}
+.flow .arrow{width:46px;display:grid;place-items:center;color:var(--faint);font-size:26px;flex:0 0 46px}
+.pain{margin-top:30px}
+.pain .big{font-size:44px;font-weight:750;letter-spacing:-.02em;color:var(--text);margin-bottom:6px}
+.src{margin-top:auto;padding-top:18px}
+
+/* ---------- 3. origem ---------- */
+.prod-head{display:flex;align-items:center;gap:16px;margin-bottom:14px}
+.prod-head .tag{font-size:14px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
+.idea{margin-top:26px}
+
+/* ---------- 4. tração ---------- */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:22px}
+.stat{padding:26px 28px;border-radius:var(--radius);background:var(--panel);border:1px solid var(--line)}
+.stat .label{font-size:18px;color:var(--muted)}
+.stat .value{font-size:58px;font-weight:650;letter-spacing:-.02em;margin-top:8px;line-height:1.05}
+.stat .sub{font-size:16px;color:var(--faint);margin-top:8px}
+.awards{display:grid;grid-template-columns:repeat(4,1fr);gap:22px;margin-top:26px}
+.award{padding:22px 24px;border-radius:18px;border:1px solid var(--line);background:rgba(255,255,255,.025)}
+.award .when{font-size:14px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:700}
+.award .what{font-size:22px;font-weight:700;margin-top:8px;line-height:1.25}
+.award .res{font-size:17px;color:var(--muted);margin-top:8px;line-height:1.4}
+.award.gold{border-color:rgba(245,184,91,.45);background:linear-gradient(180deg,rgba(245,184,91,.09),transparent)}
+
+/* ---------- 5. lição ---------- */
+.lesson{display:grid;grid-template-columns:1fr 1fr 1.15fr;gap:24px;align-items:stretch}
+.lesson .cond{justify-content:center}
+.cond{display:flex;flex-direction:column;align-items:center;text-align:center;padding:26px}
+.cond .field{width:190px;height:190px;margin:4px auto 16px}
+.cond .meta{font-size:17px;color:var(--faint);min-height:2.9em;display:flex;align-items:center}
+.cond .result{margin-top:14px;display:inline-flex;gap:10px;align-items:center;padding:9px 16px;border-radius:999px;font-weight:700;font-size:18px}
+.cond .result.ok{background:var(--green-soft);color:var(--green)}
+.cond .result.bad{background:var(--red-soft);color:var(--red)}
+.shiftB .field{filter:hue-rotate(-38deg) saturate(1.5) brightness(.9) contrast(1.05)}
+.qs{display:flex;flex-direction:column;gap:12px;margin-top:6px}
+.q{padding:11px 18px;border-radius:14px;background:var(--blue-soft);color:#d5f1fc;font-size:20px;font-weight:600}
+.q.old{background:rgba(255,255,255,.05);color:var(--faint);text-decoration:line-through;text-decoration-color:rgba(255,93,108,.7);font-weight:500}
+
+/* ---------- 6. bloo ---------- */
+.pillars .card{padding:30px 30px 32px}
+.pillars h3{font-size:29px}
+.pillars .kicker{font-size:15px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;margin-bottom:8px}
+.kicker.red{color:var(--red)}.kicker.vio{color:var(--vio)}.kicker.blue{color:var(--blue)}
+
+/* ---------- 7. loop ---------- */
+.loop{display:grid;grid-template-columns:repeat(4,1fr);gap:46px;position:relative;margin-top:8px}
+.node{position:relative;padding:24px 24px 26px;border-radius:20px;background:var(--panel);border:1px solid var(--line);min-height:250px}
+.node .num{font-size:14px;font-weight:800;letter-spacing:.14em;color:var(--faint)}
+.node h3{margin-top:8px;font-size:28px}
+.node .what{font-size:16px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin-bottom:12px}
+.node p{font-size:18.5px;line-height:1.5;color:var(--muted);margin:0}
+.node code,.mono{font-family:var(--mono);font-size:16.5px;color:#dfe5ff;background:rgba(255,255,255,.05);padding:2px 7px;border-radius:7px}
+.node:not(:last-child)::after{content:"→";position:absolute;right:-37px;top:50%;transform:translateY(-50%);color:var(--faint);font-size:28px}
+.node.n1{border-top:3px solid var(--vio)}.node.n2{border-top:3px solid var(--red)}.node.n3{border-top:3px solid var(--amber)}.node.n4{border-top:3px solid var(--blue)}
+.back{margin:18px 0 0;height:54px;position:relative}
+.back svg{width:100%;height:54px;display:block}
+.back span{position:absolute;left:50%;top:10px;transform:translateX(-50%);font-size:17px;color:var(--muted);white-space:nowrap}
+.formula{display:flex;align-items:center;gap:26px;margin-top:22px}
+.frac{display:inline-flex;flex-direction:column;align-items:center;font-size:21px}
+.frac .num{padding:0 10px 6px;color:var(--text)}
+.frac .den{padding:6px 10px 0;border-top:2px solid var(--muted);color:var(--muted)}
+.maxpi{font-size:26px;font-style:italic;font-family:Georgia,"Times New Roman",serif;color:var(--text)}
+.maxpi sub{font-size:16px}
+
+/* ---------- 8. mock operador ---------- */
+.op{display:grid;grid-template-columns:470px 1fr;gap:44px;height:100%;align-items:center}
+.steps{display:flex;flex-direction:column;gap:10px;margin-top:26px}
+.stepbtn{display:flex;align-items:center;gap:14px;padding:13px 16px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.02);color:var(--muted);font:inherit;font-size:18px;text-align:left;cursor:pointer;transition:all .25s}
+.stepbtn .k{font-family:var(--mono);font-size:14px;font-weight:700;padding:4px 9px;border-radius:8px;background:rgba(255,255,255,.06);color:var(--faint);min-width:108px;text-align:center}
+.stepbtn.on{border-color:rgba(94,200,242,.55);background:var(--blue-soft);color:var(--text)}
+.stepbtn.on .k{background:var(--blue);color:#06202b}
+.stepbtn:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.mock{border-radius:22px;background:#0f1528;border:1px solid var(--line2);box-shadow:0 30px 80px rgba(0,0,0,.45);overflow:hidden;display:flex;flex-direction:column}
+.mock-bar{display:flex;align-items:center;gap:14px;padding:12px 18px;border-bottom:1px solid var(--line);font-size:15px;color:var(--faint)}
+.mock-bar .dots{display:flex;gap:6px}.mock-bar .dots i{width:11px;height:11px;border-radius:50%;background:rgba(255,255,255,.14)}
+.mock-bar .live{margin-left:auto;color:var(--red);font-weight:700;letter-spacing:.08em;font-size:13px}
+.mock-body{display:grid;grid-template-columns:410px 1fr;gap:22px;padding:20px 22px 0;align-items:start}
+.mock-view{position:relative;height:418px}
+.mock-view .field{width:400px;height:400px}
+.action{position:absolute;left:50%;bottom:0;transform:translateX(-50%);padding:9px 16px;border-radius:999px;background:#0b1022;border:1px solid rgba(94,200,242,.5);font-size:15px;color:var(--muted);white-space:nowrap}
+.action b{color:var(--blue);font-family:var(--mono);letter-spacing:.06em}
+.side{display:flex;flex-direction:column;gap:9px;font-size:16px;color:var(--muted)}
+.side .row{display:flex;justify-content:space-between;align-items:baseline}
+.side .row b{color:var(--text);font-weight:650;font-variant-numeric:tabular-nums}
+.meter{height:8px;border-radius:999px;background:rgba(167,139,255,.18);overflow:hidden}
+.meter i{display:block;height:100%;border-radius:999px;background:var(--vio);transition:width .6s ease,background .3s}
+.meter.blue{background:rgba(94,200,242,.18)}.meter.blue i{background:var(--blue)}
+.meter.warn{background:rgba(245,184,91,.18)}.meter.warn i{background:var(--amber)}
+.dist{list-style:none;margin:2px 0 6px;padding:0;display:flex;flex-direction:column;gap:6px}
+.dist li{display:grid;grid-template-columns:108px 1fr 32px;align-items:center;gap:10px;font-size:14.5px}
+.dist .bar{height:6px;border-radius:999px;background:rgba(167,139,255,.14);overflow:hidden}
+.dist .bar i{display:block;height:100%;background:var(--vio);border-radius:999px;transition:width .6s ease}
+.dist b{text-align:right;color:var(--text);font-variant-numeric:tabular-nums;font-weight:600}
+.sep-line{height:1px;background:var(--line);margin:6px 0}
+.status{display:inline-flex;align-items:center;gap:6px;font-weight:650}
+.status.ok{color:var(--green)}.status.warn{color:var(--amber)}
+.agent{display:flex;gap:14px;align-items:center;margin:16px 22px 20px;padding:14px 18px;border-radius:16px;background:linear-gradient(90deg,rgba(94,200,242,.12),rgba(167,139,255,.08));border:1px solid rgba(94,200,242,.3)}
+.agent .wordmark{font-size:30px;flex:0 0 auto}
+.agent p{margin:0;font-size:19px;line-height:1.4;color:var(--text);transition:opacity .3s}
+.disclaim{font-size:14px;color:var(--faint);margin-top:12px}
+
+/* ---------- 9. estudante ---------- */
+.stu{display:grid;grid-template-columns:380px 1fr;gap:46px;align-items:start}
+.stu .field{width:280px;height:280px;margin:0 auto}
+.stu-feats{margin-top:16px}
+.stu-feats li{font-size:17px;margin-top:6px}
+.chat{display:flex;flex-direction:column;gap:12px}
+.bubble{max-width:880px;padding:13px 19px;border-radius:18px;font-size:18.5px;line-height:1.45}
+.bubble .who{display:block;font-size:13px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;margin-bottom:4px}
+.bubble.me{align-self:flex-end;background:var(--panel2);border:1px solid var(--line2);color:var(--text);border-bottom-right-radius:6px}
+.bubble.me .who{color:var(--faint)}
+.bubble.bot{align-self:flex-start;background:linear-gradient(180deg,rgba(94,200,242,.11),rgba(94,200,242,.05));border:1px solid rgba(94,200,242,.28);color:#e6f6fd;border-bottom-left-radius:6px}
+.bubble.bot .who{color:var(--blue)}
+
+/* ---------- 10. hemograma ---------- */
+.hemo .card{padding:26px 26px 24px}
+.map{display:grid;grid-template-columns:118px 1fr;gap:12px;align-items:baseline;padding:11px 0;border-top:1px solid var(--line);font-size:18px;line-height:1.45;color:var(--muted)}
+.map:first-of-type{border-top:0}
+.map .idx{font-weight:750;color:var(--text);font-size:17px}
+.hemo .sub{font-size:16px;color:var(--faint);margin:-4px 0 10px}
+
+/* ---------- 11. peças ---------- */
+.pieces{display:grid;grid-template-columns:1fr 420px;gap:30px;align-items:stretch}
+.pgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.piece{padding:20px 22px;border-radius:16px;background:var(--panel);border:1px solid var(--line)}
+.piece .nm{font-size:20px;font-weight:750}
+.piece .ref{font-size:14px;color:var(--faint);margin-top:3px}
+.piece p{font-size:16.5px;line-height:1.45;color:var(--muted);margin:10px 0 0}
+.integ{border-radius:20px;padding:28px 30px;background:linear-gradient(160deg,rgba(255,93,108,.12),rgba(167,139,255,.12) 50%,rgba(94,200,242,.12));border:1px solid var(--line2);display:flex;flex-direction:column}
+.integ .wordmark{font-size:64px}
+.integ ul.clean li{font-size:18.5px;color:var(--text);margin-top:10px}
+.integ ul.clean li::before{background:var(--blue)}
+
+/* ---------- 12. avaliação ---------- */
+.hyp{padding:24px 30px;border-radius:20px;border:1px solid rgba(167,139,255,.4);background:linear-gradient(90deg,rgba(167,139,255,.14),rgba(167,139,255,.03));font-size:24px;line-height:1.45}
+.hyp .k{font-size:14px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--vio);display:block;margin-bottom:6px}
+.eval{margin-top:24px}
+.eval .card li{font-size:18px}
+
+/* ---------- 14. fechamento ---------- */
+.close{display:grid;grid-template-columns:1.05fr 1fr;gap:56px;align-items:center;height:100%}
+.close .tagline{font-size:46px;font-weight:750;letter-spacing:-.02em;line-height:1.15;margin-top:26px}
+.close ol{margin:0;padding-left:0;list-style:none;counter-reset:s}
+.close ol li{counter-increment:s;position:relative;padding:0 0 0 54px;margin:0 0 18px;font-size:20px;line-height:1.45;color:var(--muted)}
+.close ol li b{color:var(--text)}
+.close ol li::before{content:counter(s);position:absolute;left:0;top:-2px;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:17px;background:var(--blue-soft);color:var(--blue)}
+
+/* ---------- 15. referências ---------- */
+.refs{columns:2;column-gap:46px;font-size:16.5px;line-height:1.5;color:var(--muted)}
+.refs p{margin:0 0 14px;break-inside:avoid}
+.refs b{color:var(--text);font-weight:650}
+
+/* ---------- modo rolagem (celular / tela estreita) ---------- */
+@media (max-width: 900px), (max-aspect-ratio: 1/1){
+  body{overflow:auto}
+  .stage{position:static;transform:none!important;width:auto;height:auto}
+  .progress,.deck-footer{display:none}
+  .slide{position:relative;opacity:1;visibility:visible;transform:none;padding:52px 22px 44px;border-bottom:1px solid var(--line)}
+  .content{margin-top:22px}
+  h1{font-size:40px}h2{font-size:31px}h3{font-size:22px}
+  .lead,.cover .lead{font-size:18px}
+  .wordmark.xl{font-size:96px}.wordmark.lg{font-size:80px}
+  .cover-grid,.g2,.g3,.g4,.kpis,.awards,.lesson,.loop,.op,.mock-body,.stu,.pieces,.pgrid,.close{grid-template-columns:1fr!important}
+  .ocular{width:100%;max-width:420px;height:auto;aspect-ratio:1;margin:0 auto}
+  .ocular .field{width:92%;height:auto;margin:4%}
+  .f1{left:0;top:10px}.f2{right:0;top:44%}.f3{left:6px;bottom:6px}
+  .flow{flex-direction:column}.flow .arrow{transform:rotate(90deg);height:36px;width:auto;flex:0 0 36px}
+  .card p,.card li,.flow .step,.note,.bubble,.map,.piece p{font-size:16px}
+  .stat .value{font-size:42px}
+  .node:not(:last-child)::after{content:"↓";right:auto;left:50%;top:auto;bottom:-38px;transform:translateX(-50%)}
+  .loop{gap:44px}
+  .back{display:none}
+  .mock-view .field,.stu .field{width:100%;height:auto;max-width:400px}
+  .mock{height:auto}
+  .refs{columns:1}
+  .close .tagline{font-size:30px}
+}
+
+/* ---------- impressão / PDF ---------- */
+@media print{
+  @page{size:1600px 900px;margin:0}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body{overflow:visible}
+  .stage{position:static;transform:none!important}
+  .progress,.deck-footer{display:none}
+  .slide{position:relative;opacity:1!important;visibility:visible!important;transform:none!important;height:900px;break-after:page;page-break-after:always}
+  .ocular .scan{display:none}
+}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+
+<!-- gradientes e símbolos compartilhados -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <radialGradient id="g-rbc-logo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffd6d3"/><stop offset="33%" stop-color="#ffbcb8"/>
+      <stop offset="72%" stop-color="#f2626f"/><stop offset="100%" stop-color="#d63f4f"/>
+    </radialGradient>
+    <radialGradient id="g-rbc-field" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#f6d6d2"/><stop offset="36%" stop-color="#f3c1bc"/>
+      <stop offset="78%" stop-color="#df868c"/><stop offset="100%" stop-color="#cb636e"/>
+    </radialGradient>
+    <radialGradient id="g-rbc-hypo-field" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fdf4f2"/><stop offset="62%" stop-color="#f9e5e2"/>
+      <stop offset="86%" stop-color="#e8a0a6"/><stop offset="100%" stop-color="#d4747e"/>
+    </radialGradient>
+    <radialGradient id="g-field-bg" cx="50%" cy="46%" r="58%">
+      <stop offset="0%" stop-color="#fdf7f5"/><stop offset="72%" stop-color="#f4e5e1"/><stop offset="100%" stop-color="#dcc3be"/>
+    </radialGradient>
+    <radialGradient id="g-vignette" cx="50%" cy="50%" r="50%">
+      <stop offset="74%" stop-color="#2a0c16" stop-opacity="0"/><stop offset="100%" stop-color="#2a0c16" stop-opacity=".42"/>
+    </radialGradient>
+    <symbol id="logo-rbc" viewBox="0 0 100 100">
+      <circle cx="50" cy="50" r="47" fill="url(#g-rbc-logo)"/>
+    </symbol>
+    <symbol id="logo-wbc" viewBox="0 0 100 100">
+      <circle cx="50" cy="50" r="47" fill="#efe7ff"/>
+      <path d="M32 47 Q40 30 55 33 Q70 38 65 59" stroke="#6c4fe0" stroke-width="8" fill="none" stroke-linecap="round"/>
+      <g fill="#6c4fe0"><circle cx="32" cy="47" r="15"/><circle cx="55" cy="33" r="14"/><circle cx="65" cy="59" r="15"/></g>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="stage" id="stage">
+  <div class="progress" id="progress"></div>
+
+  <!-- ===================== 1. CAPA ===================== -->
+  <section class="slide cover" data-title="Capa">
+    <div class="cover-grid">
+      <div>
+        <div class="eyebrow"><span class="n">Pitch</span><span class="sep"></span>A evolução do LeukoCounter</div>
+        <div class="wordmark xl" role="img" aria-label="bloo"><span aria-hidden="true">bl</span><svg class="o" aria-hidden="true"><use href="#logo-rbc" width="100%" height="100%"/></svg><svg class="o" aria-hidden="true"><use href="#logo-wbc" width="100%" height="100%"/></svg></div>
+        <h1>Um copiloto de IA que olha a lâmina <span class="grad">com você.</span></h1>
+        <p class="lead">Contagem de leucócitos, avaliação de hemácias e ensino de hemograma, com uma IA agentiva que acompanha o vídeo do microscópio em tempo real.</p>
+        <div class="chips">
+          <span class="chip vio"><span class="dot" style="background:var(--vio)"></span>Leucócitos</span>
+          <span class="chip red"><span class="dot" style="background:var(--red)"></span>Hemácias</span>
+          <span class="chip blue"><span class="dot" style="background:var(--blue)"></span>Ensino</span>
+        </div>
+        <div class="byline"><b>Ricardo Felipe Ferreira</b><br>Proposta de doutorado · Instituto de Computação, UNICAMP</div>
+      </div>
+      <div class="ocular" aria-hidden="true">
+        <div class="halo"></div><div class="scan"></div>
+        <svg class="field" id="field-cover" viewBox="0 0 400 400"></svg>
+        <div class="float f1"><span class="k">Foco</span><b>ok</b> · nitidez 0,91</div>
+        <div class="float f2"><span class="k">Cobertura</span><b>42%</b> da área de leitura</div>
+        <div class="float f3"><span class="k">Próxima ação</span><b class="pulse" style="color:var(--blue)">mover →</b> região adjacente</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 2. PROBLEMA ===================== -->
+  <section class="slide" data-title="O problema">
+    <div class="eyebrow"><span class="n">01</span><span class="sep"></span>O problema</div>
+    <h2>Quando o analisador sinaliza uma alteração, a revisão volta a ser <span class="grad">manual</span>.</h2>
+    <div class="content" style="display:flex;flex-direction:column">
+      <div class="flow">
+        <div class="step"><b>Analisador automático</b>Hemograma processado por um método físico-químico consolidado.</div>
+        <div class="arrow">→</div>
+        <div class="step"><b>Sinaliza uma alteração</b>Resultado fora do esperado ou suspeita morfológica.</div>
+        <div class="arrow">→</div>
+        <div class="step"><b>Lâmina ao microscópio</b>Esfregaço corado e revisão morfológica.</div>
+        <div class="arrow">→</div>
+        <div class="step hot"><b>Contagem à mão</b>Célula por célula, num contador de teclas que "parece um piano".</div>
+      </div>
+      <div class="g3 pain">
+        <div class="card">
+          <div class="big">~10 min</div>
+          <p>por amostra só na contagem diferencial manual: um gargalo de tempo especializado e caro.</p>
+        </div>
+        <div class="card">
+          <div class="big">Cansativo</div>
+          <p>Fadiga e variação entre operadores. O contador mecânico não guarda as imagens, então não dá para auditar depois.</p>
+        </div>
+        <div class="card">
+          <div class="big">Difícil de ensinar</div>
+          <p>Estudantes passam horas na lâmina sem saber se olham a região certa ou se já viram células suficientes.</p>
+        </div>
+      </div>
+      <div class="small src">Tempo por amostra e contexto: pitch do LeukoCounter no ICC 2018 (Idiap, Martigny, Suíça).</div>
+    </div>
+  </section>
+
+  <!-- ===================== 3. ORIGEM ===================== -->
+  <section class="slide" data-title="Onde começamos">
+    <div class="eyebrow"><span class="n">02</span><span class="sep"></span>Onde começamos · 2018</div>
+    <h2>LeukoCounter + Leukomatic: do contador de teclas ao celular, e do celular à IA.</h2>
+    <div class="content">
+      <div class="g2">
+        <div class="card top-vio">
+          <div class="prod-head">
+            <div class="icon vio" style="margin:0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><circle cx="12" cy="10" r="3"/><path d="M9 17h6"/></svg></div>
+            <div><h3 style="margin:0">LeukoCounter</h3><div class="tag">App de contagem</div></div>
+          </div>
+          <ul class="clean">
+            <li>Substitui o contador manual de teclas: cada toque na tela conta uma célula.</li>
+            <li>Calcula o valor absoluto (células/µL) de cada tipo celular a partir da contagem.</li>
+            <li>Ao contar sobre a imagem, cada toque recorta a célula e a envia para uma base de treino.</li>
+          </ul>
+        </div>
+        <div class="card top-red">
+          <div class="prod-head">
+            <div class="icon red" style="margin:0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg></div>
+            <div><h3 style="margin:0">Leukomatic</h3><div class="tag">Classificação por IA</div></div>
+          </div>
+          <ul class="clean">
+            <li>Foto da lâmina tirada pelo microscópio.</li>
+            <li>Detecta e classifica os leucócitos (neutrófilos, linfócitos e outros).</li>
+            <li>Gera um relatório com notas e permite compartilhar o resultado.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="note idea">
+        <div class="icon blue" style="margin:0;flex:0 0 46px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.1V17h6v-.2c0-.8.4-1.6 1-2.1A7 7 0 0 0 12 2z"/></svg></div>
+        <div><b>A ideia central já estava lá em 2018:</b> cada contagem feita pelo profissional vira dado para treinar a IA. O Bloo leva isso adiante: a IA passa a acompanhar e orientar a análise.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 4. TRAÇÃO ===================== -->
+  <section class="slide" data-title="Tração e reconhecimento">
+    <div class="eyebrow"><span class="n">03</span><span class="sep"></span>Tração e reconhecimento</div>
+    <h2>O LeukoCounter mostrou que existe demanda real.</h2>
+    <div class="content">
+      <div class="kpis">
+        <div class="stat"><div class="label">Downloads do app</div><div class="value">~2,5 mil</div><div class="sub">em 2018</div></div>
+        <div class="stat"><div class="label">Países com usuários</div><div class="value">20+</div><div class="sub">uso orgânico</div></div>
+        <div class="stat"><div class="label">Amostras analisadas</div><div class="value">1 mil+</div><div class="sub">≈ 100 mil células contadas</div></div>
+        <div class="stat"><div class="label">Acurácia do Leukomatic</div><div class="value">~79%</div><div class="sub">base com ~300 imagens</div></div>
+      </div>
+      <div class="awards">
+        <div class="award gold"><div class="when">ICC 2018 · Suíça</div><div class="what">Idiap Create Challenge</div><div class="res">Finalista. Programa de aceleração no Idiap Research Institute, em Martigny.</div></div>
+        <div class="award gold"><div class="when">2018 · Groupe Mutuel</div><div class="what">HealthTech Innovators Award</div><div class="res">2º lugar entre as equipes de saúde do ICC.</div></div>
+        <div class="award"><div class="when">2018 · Microsoft</div><div class="what">Imagine Cup América Latina</div><div class="res">Finalista regional.</div></div>
+        <div class="award"><div class="when">2018 · São Paulo</div><div class="what">InovaBra</div><div class="res">Apresentação do projeto no ecossistema de inovação.</div></div>
+      </div>
+      <div class="small" style="margin-top:22px">Números apresentados no pitch do ICC 2018, aproximados. No pitch, a economia estimada era de ~70% do tempo de contagem manual.</div>
+    </div>
+  </section>
+
+  <!-- ===================== 5. LIÇÃO ===================== -->
+  <section class="slide" data-title="O que aprendemos">
+    <div class="eyebrow"><span class="n">04</span><span class="sep"></span>O que aprendemos · mestrado UFRN, 2025</div>
+    <h2>A IA vai bem no laboratório onde treinou e tropeça quando a lâmina muda.</h2>
+    <div class="content">
+      <div class="lesson">
+        <div class="card cond">
+          <div class="small" style="font-weight:700;letter-spacing:.1em;text-transform:uppercase">Mesmas condições</div>
+          <svg class="field" id="field-ds-a" viewBox="0 0 400 400" aria-hidden="true"></svg>
+          <div class="meta">Treino e teste com o mesmo reagente e a mesma lente</div>
+          <div class="result ok">✓ desempenho elevado</div>
+        </div>
+        <div class="card cond shiftB">
+          <div class="small" style="font-weight:700;letter-spacing:.1em;text-transform:uppercase">Outra aquisição</div>
+          <svg class="field" id="field-ds-b" viewBox="0 0 400 400" aria-hidden="true"></svg>
+          <div class="meta">Teste com outro reagente ou outra lente</div>
+          <div class="result bad">↓ queda significativa</div>
+        </div>
+        <div class="card">
+          <h3>A pergunta precisa mudar</h3>
+          <p style="margin-bottom:14px">A diversidade das condições de aquisição é o maior obstáculo para o uso prático. Classificar melhor uma imagem isolada não resolve.</p>
+          <div class="qs">
+            <div class="q old">Que célula é esta?</div>
+            <div class="q">O que eu já observei?</div>
+            <div class="q">Quanta informação eu já tenho?</div>
+            <div class="q">Onde devo olhar agora?</div>
+            <div class="q">Quando a evidência é suficiente?</div>
+          </div>
+        </div>
+      </div>
+      <div class="small" style="margin-top:16px">Ferreira, R. F. Dissertação de mestrado, UFRN, 2025 (referência completa no fim). As lâminas acima são ilustrações.</div>
+    </div>
+  </section>
+
+  <!-- ===================== 6. BLOO ===================== -->
+  <section class="slide" data-title="Apresentando o Bloo">
+    <div class="eyebrow"><span class="n">05</span><span class="sep"></span>A proposta</div>
+    <h2>Bloo: um agente que acompanha o vídeo do microscópio e orienta o próximo passo.</h2>
+    <div class="content">
+      <div class="g3 pillars">
+        <div class="card top-vio">
+          <div class="kicker vio">Leucócitos</div>
+          <h3>Contagem diferencial assistida</h3>
+          <ul class="clean">
+            <li>Detecção e classificação direto no vídeo, não em fotos soltas.</li>
+            <li><i>Tracking</i> entre quadros para não contar a mesma célula duas vezes.</li>
+            <li>Incerteza por célula: pede revisão humana quando não tem certeza.</li>
+          </ul>
+        </div>
+        <div class="card top-red">
+          <div class="kicker red">Hemácias</div>
+          <h3>Avaliação morfológica dos eritrócitos</h3>
+          <ul class="clean">
+            <li>Tamanho, forma e coloração de cada hemácia.</li>
+            <li>Sinaliza achados como anisocitose, poiquilocitose e hipocromia.</li>
+            <li>Medidas quantitativas do campo, não só um rótulo.</li>
+          </ul>
+        </div>
+        <div class="card top-blue">
+          <div class="kicker blue">Ensino</div>
+          <h3>Tutor de hemograma para estudantes</h3>
+          <ul class="clean">
+            <li>Explica em linguagem natural o que está no campo.</li>
+            <li>Conecta o que se vê na lâmina aos índices do hemograma.</li>
+            <li>Dá feedback sobre onde olhar e quando já basta.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="note" style="margin-top:26px">
+        <div class="icon green" style="margin:0;flex:0 0 46px;background:var(--green-soft);color:var(--green)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="4"/><path d="M5.5 21a6.5 6.5 0 0 1 13 0"/></svg></div>
+        <div><b>O profissional continua no processo.</b> O Bloo é um copiloto: percebe, explica e sugere, mas quem decide é o humano. É ferramenta de apoio e ensino, não de diagnóstico autônomo.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 7. COMO FUNCIONA ===================== -->
+  <section class="slide" data-title="Como funciona">
+    <div class="eyebrow"><span class="n">06</span><span class="sep"></span>Como funciona</div>
+    <h2>Perceber → lembrar → decidir → orientar, em ciclo contínuo.</h2>
+    <div class="content">
+      <div class="loop">
+        <div class="node n1">
+          <div class="num">01</div><h3>Perceber</h3>
+          <div class="what" style="color:var(--vio)">Visão computacional</div>
+          <p>Detecção, segmentação, classificação e <i>tracking</i> das células. Mede também a qualidade de cada quadro.</p>
+        </div>
+        <div class="node n2">
+          <div class="num">02</div><h3>Lembrar</h3>
+          <div class="what" style="color:var(--red)">Estado da análise <span class="mono" style="text-transform:none">S<sub>t</sub></span></div>
+          <p>Células vistas, classes, incerteza, qualidade, cobertura da lâmina e histórico.</p>
+        </div>
+        <div class="node n3">
+          <div class="num">03</div><h3>Decidir</h3>
+          <div class="what" style="color:var(--amber)">Próxima ação <span class="mono" style="text-transform:none">a<sub>t</sub></span></div>
+          <p><code>continuar</code> <code>mover</code> <code>zoom</code> <code>foco</code> <code>revisar</code> <code>finalizar</code></p>
+        </div>
+        <div class="node n4">
+          <div class="num">04</div><h3>Orientar</h3>
+          <div class="what" style="color:var(--blue)">Linguagem natural</div>
+          <p>"Ajuste o foco." "Mova para a região adjacente." "Pode finalizar."</p>
+        </div>
+      </div>
+      <div class="back" aria-hidden="true">
+        <svg viewBox="0 0 1408 54" preserveAspectRatio="none"><path d="M1290 0 V30 Q1290 46 1274 46 H134 Q118 46 118 30 V8" fill="none" stroke="rgba(255,255,255,.28)" stroke-width="2" stroke-dasharray="6 6"/><path d="M110 14 L118 2 L126 14" fill="none" stroke="rgba(255,255,255,.4)" stroke-width="2"/></svg>
+        <span>o operador age (e, no futuro, o próprio microscópio motorizado), e o ciclo recomeça</span>
+      </div>
+      <div class="g2" style="margin-top:22px;grid-template-columns:1.1fr 1fr">
+        <div class="note" style="align-items:center">
+          <div class="formula">
+            <span class="maxpi">max<sub>π</sub></span>
+            <span class="frac"><span class="num">informação morfológica obtida</span><span class="den">tempo + nº de observações + intervenções</span></span>
+          </div>
+        </div>
+        <div class="note"><div><b>Cada modelo no seu papel.</b> Modelos especializados de visão fazem a percepção celular. Modelos de linguagem integram as evidências, explicam e conversam, sem substituir a percepção.</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 8. MODO OPERADOR ===================== -->
+  <section class="slide" data-title="Na bancada">
+    <div class="op">
+      <div style="display:flex;flex-direction:column">
+        <div class="eyebrow"><span class="n">07</span><span class="sep"></span>Na bancada</div>
+        <h2 style="font-size:46px">O operador ganha um copiloto.</h2>
+        <p class="lead" style="font-size:21px">A cada momento, o Bloo avalia o estado da análise e sugere uma ação. Clique nas etapas ou deixe rodar.</p>
+        <div class="steps" id="op-steps">
+          <button class="stepbtn" data-p="0"><span class="k">FOCO</span>Imagem borrada</button>
+          <button class="stepbtn" data-p="1"><span class="k">MOVER</span>Região já bem observada</button>
+          <button class="stepbtn" data-p="2"><span class="k">CONTINUAR</span>Incerteza ainda alta</button>
+          <button class="stepbtn" data-p="3"><span class="k">FINALIZAR</span>Critério atingido</button>
+        </div>
+        <div class="disclaim">Protótipo conceitual. Imagens e números são ilustrativos.</div>
+      </div>
+      <div class="mock" aria-label="Simulação da interface do Bloo no modo operador">
+        <div class="mock-bar"><span class="dots"><i></i><i></i><i></i></span><span>Bloo · modo operador · esfregaço #A-0217</span><span class="live pulse">● AO VIVO</span></div>
+        <div class="mock-body">
+          <div class="mock-view">
+            <svg class="field" id="field-op" viewBox="0 0 400 400" aria-hidden="true"></svg>
+            <div class="action">Próxima ação: <b id="op-action">MOVER</b></div>
+          </div>
+          <div class="side">
+            <div class="row"><span>Leucócitos contados</span><b id="op-count">64 / 100</b></div>
+            <div class="meter"><i id="op-count-bar" style="width:64%"></i></div>
+            <ul class="dist" id="op-dist"></ul>
+            <div class="sep-line"></div>
+            <div class="row"><span>Incerteza média</span><b id="op-unc">baixa · 0,12</b></div>
+            <div class="meter" id="op-unc-m"><i id="op-unc-bar" style="width:24%"></i></div>
+            <div class="row" style="margin-top:4px"><span>Cobertura da área de leitura</span><b id="op-cov">42%</b></div>
+            <div class="meter blue"><i id="op-cov-bar" style="width:42%"></i></div>
+            <div class="row" style="margin-top:4px"><span>Qualidade do campo</span><span id="op-q" class="status ok">● boa</span></div>
+          </div>
+        </div>
+        <div class="agent">
+          <span class="wordmark" aria-hidden="true">bl<svg class="o"><use href="#logo-rbc" width="100%" height="100%"/></svg><svg class="o"><use href="#logo-wbc" width="100%" height="100%"/></svg></span>
+          <p id="op-msg" aria-live="polite">A região atual já foi suficientemente observada; mova para uma região adjacente.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 9. MODO ESTUDANTE ===================== -->
+  <section class="slide" data-title="Modo estudante">
+    <div class="eyebrow"><span class="n">08</span><span class="sep"></span>Modo estudante</div>
+    <h2>Aprender hemograma conversando com a própria lâmina.</h2>
+    <div class="content">
+      <div class="stu">
+        <div>
+          <svg class="field" id="field-stu" viewBox="0 0 400 400" aria-hidden="true"></svg>
+          <ul class="clean stu-feats card top-blue" style="padding:18px 22px">
+            <li>Aponta e explica a célula em foco</li>
+            <li>Liga a morfologia aos índices do hemograma</li>
+            <li>Avisa sobre cobertura e qualidade</li>
+            <li>Gera perguntas a partir de células reais</li>
+          </ul>
+        </div>
+        <div class="chat">
+          <div class="bubble me"><span class="who">Estudante</span>Por que essas hemácias estão tão claras no meio?</div>
+          <div class="bubble bot"><span class="who">Bloo</span>Isso é o <em>halo central</em>. Ele é normal, porque a hemácia tem forma bicôncava. Aqui ele ocupa <em>mais de 1/3 do diâmetro</em> em várias células: isso se chama <em>hipocromia</em>. No hemograma, costuma aparecer como <em>HCM e CHCM baixos</em>. Quer comparar com um campo normal?</div>
+          <div class="bubble me"><span class="who">Estudante</span>Contei 60 neutrófilos em 100 leucócitos. E agora?</div>
+          <div class="bubble bot"><span class="who">Bloo</span>Então são <em>60% de neutrófilos</em>. Para o valor absoluto, multiplique pelo total de leucócitos do hemograma: com 8.000/µL, são <em>4.800 neutrófilos/µL</em>. Você contou quase tudo em uma única região. Vamos cobrir mais da área de leitura antes de fechar?</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 10. HEMOGRAMA ===================== -->
+  <section class="slide" data-title="O hemograma pela lâmina">
+    <div class="eyebrow"><span class="n">09</span><span class="sep"></span>O que o estudante aprende</div>
+    <h2>O hemograma explicado pela lâmina.</h2>
+    <p class="lead">O analisador entrega números; a lâmina mostra de onde eles vêm. O Bloo faz essa ponte durante o exame.</p>
+    <div class="content" style="margin-top:26px">
+      <div class="g3 hemo">
+        <div class="card top-red">
+          <h3>Eritrograma</h3><div class="sub">série vermelha</div>
+          <div class="map"><span class="idx">VCM</span><span>Tamanho das hemácias: <em>micro</em> ou <em>macrocitose</em></span></div>
+          <div class="map"><span class="idx">HCM · CHCM</span><span>Cor e halo central: <em>hipocromia</em></span></div>
+          <div class="map"><span class="idx">RDW</span><span>Variação de tamanho: <em>anisocitose</em></span></div>
+          <div class="map"><span class="idx">Forma</span><span><em>Poiquilocitose</em>: hemácias em alvo, esquizócitos, drepanócitos</span></div>
+        </div>
+        <div class="card top-vio">
+          <h3>Leucograma</h3><div class="sub">série branca</div>
+          <div class="map"><span class="idx">Total</span><span>Leucócitos/µL vindos do analisador</span></div>
+          <div class="map"><span class="idx">Diferencial</span><span>Contagem de 100 células na lâmina: <em>% de cada tipo</em></span></div>
+          <div class="map"><span class="idx">Absoluto</span><span>% × total. Ex.: 60% × 8.000 = <em>4.800/µL</em></span></div>
+          <div class="map"><span class="idx">Alertas</span><span>Desvio à esquerda, células atípicas: <em>revisão</em></span></div>
+        </div>
+        <div class="card top-blue">
+          <h3>Plaquetas</h3><div class="sub">contexto no modo ensino</div>
+          <div class="map"><span class="idx">Contagem</span><span>Valor do analisador, conferido na lâmina</span></div>
+          <div class="map"><span class="idx">Agregados</span><span>Podem gerar uma falsa plaquetopenia: <em>pseudotrombocitopenia</em></span></div>
+          <div class="map"><span class="idx">Tamanho</span><span>Plaquetas gigantes e outras alterações</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 11. PEÇAS ===================== -->
+  <section class="slide" data-title="O que já existe">
+    <div class="eyebrow"><span class="n">10</span><span class="sep"></span>Estado da arte</div>
+    <h2>As peças já existem, mas separadas. O Bloo junta tudo num agente.</h2>
+    <div class="content">
+      <div class="pieces">
+        <div class="pgrid">
+          <div class="piece"><div class="nm">CytoDiffusion</div><div class="ref">Deltadahl et al., 2025 · Nature Mach. Intell.</div><p>Classificação generativa de células sanguíneas, anomalias, incerteza e robustez a mudança de domínio.</p></div>
+          <div class="piece"><div class="nm">VLM de morfologia</div><div class="ref">Liu et al., 2026 · npj Digital Medicine</div><p>Identifica, descreve e localiza células, e conversa em linguagem natural.</p></div>
+          <div class="piece"><div class="nm">PBS-VL / PBSBench</div><div class="ref">Wang et al., 2026 · arXiv</div><p>Interpretação multimodal de esfregaços em nível de célula e de lâmina.</p></div>
+          <div class="piece"><div class="nm">PathAgent</div><div class="ref">Chen et al., 2026 · ECCV</div><p>Agente que navega lâminas de patologia e escolhe a magnificação de forma adaptativa.</p></div>
+          <div class="piece"><div class="nm">SmartNav</div><div class="ref">UCL, 2026</div><p>Aprendizado de máquina controla estágio e foco e navega o esfregaço sozinho.</p></div>
+          <div class="piece"><div class="nm">Leucócitos em vídeo</div><div class="ref">Zhang et al., 2026 · CMPB</div><p>Contagem temporal com detecção e <i>tracking</i>.</p></div>
+        </div>
+        <div class="integ">
+          <span class="wordmark" role="img" aria-label="bloo"><span aria-hidden="true">bl</span><svg class="o" aria-hidden="true"><use href="#logo-rbc" width="100%" height="100%"/></svg><svg class="o" aria-hidden="true"><use href="#logo-wbc" width="100%" height="100%"/></svg></span>
+          <div class="small" style="margin:8px 0 6px;letter-spacing:.1em;text-transform:uppercase;font-weight:700">integra</div>
+          <ul class="clean">
+            <li>Percepção em vídeo, em tempo real</li>
+            <li>Memória do estado do exame</li>
+            <li>Decisão sequencial: onde olhar, quando parar</li>
+            <li>Orientação explicável ao operador</li>
+            <li>Humano no processo</li>
+            <li>Modo de ensino para estudantes</li>
+          </ul>
+        </div>
+      </div>
+      <div class="note" style="margin-top:22px"><div>O diferencial não é ter mais um classificador. É um agente que <b>decide o que observar em seguida</b> e <b>sabe quando a evidência basta</b>.</div></div>
+    </div>
+  </section>
+
+  <!-- ===================== 12. AVALIAÇÃO ===================== -->
+  <section class="slide" data-title="Hipótese e avaliação">
+    <div class="eyebrow"><span class="n">11</span><span class="sep"></span>Hipótese e avaliação</div>
+    <h2>Como vamos provar que funciona.</h2>
+    <div class="content">
+      <div class="hyp"><span class="k">Hipótese</span>Somar informação temporal, estado acumulado, incerteza e decisão sequencial gera análises <b>mais eficientes e consistentes</b> do que classificar imagens isoladas.</div>
+      <div class="g3 eval">
+        <div class="card top-vio">
+          <h3>1 · Percepção</h3>
+          <ul class="clean">
+            <li>Detecção, segmentação, classificação e <i>tracking</i></li>
+            <li>Testes em condições <b style="color:var(--text)">diferentes do treino</b>: dispositivo, lente, iluminação, foco, preparo</li>
+          </ul>
+        </div>
+        <div class="card top-amber" style="border-top:3px solid var(--amber)">
+          <h3>2 · Decisão</h3>
+          <ul class="clean">
+            <li>Campos e células até atingir a confiança</li>
+            <li>Tempo total e observações redundantes</li>
+            <li>Erro de contagem, cobertura e calibração</li>
+            <li>Detecta quando a evidência é insuficiente</li>
+          </ul>
+        </div>
+        <div class="card top-blue">
+          <h3>3 · Humano + IA</h3>
+          <ul class="clean">
+            <li>Com vs. sem assistência e, quando possível, comparação com especialistas</li>
+            <li>Menos tempo, sem perder qualidade</li>
+            <li>Para iniciantes: menos erros e mais consistência</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 14. FECHAMENTO ===================== -->
+  <section class="slide" data-title="Fechamento">
+    <div class="close">
+      <div>
+        <div class="eyebrow"><span class="n">12</span><span class="sep"></span>Para fechar</div>
+        <div class="wordmark lg" role="img" aria-label="bloo" style="margin-top:26px"><span aria-hidden="true">bl</span><svg class="o" aria-hidden="true"><use href="#logo-rbc" width="100%" height="100%"/></svg><svg class="o" aria-hidden="true"><use href="#logo-wbc" width="100%" height="100%"/></svg></div>
+        <div class="tagline">Ver melhor.<br>Contar com confiança.<br><span class="grad">Aprender junto.</span></div>
+        <p class="lead" style="font-size:21px;max-width:640px">Em 2018, o LeukoCounter tirou a contagem do contador de teclas. O Bloo tira a análise da imagem isolada e a transforma numa conversa guiada com a lâmina.</p>
+      </div>
+      <div>
+        <div class="card" style="padding:32px 34px">
+          <h3 style="margin-bottom:20px">Próximos passos</h3>
+          <ol>
+            <li><b>Benchmark e protocolo:</b> definir tarefas, métricas e critérios de parada.</li>
+            <li><b>Dados multi-laboratório:</b> vídeos de esfregaços com reagentes, lentes e dispositivos diferentes.</li>
+            <li><b>Protótipo do copiloto:</b> modo operador e modo estudante.</li>
+            <li><b>Estudo com pessoas:</b> profissionais e estudantes, com e sem o Bloo.</li>
+          </ol>
+          <div class="sep-line" style="margin:8px 0 18px"></div>
+          <p style="font-size:19px"><b style="color:var(--text)">Procuramos parceiros:</b> laboratórios e cursos de biomedicina, farmácia e medicina que possam compartilhar lâminas e vídeos e validar o modo de ensino.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 15. REFERÊNCIAS ===================== -->
+  <section class="slide" data-title="Referências">
+    <div class="eyebrow"><span class="n">13</span><span class="sep"></span>Referências</div>
+    <h2 style="font-size:44px">Referências principais</h2>
+    <div class="content refs">
+      <p><b>Ferreira, R. F.</b> Viabilidade operacional no auxílio da contagem manual diferencial de leucócitos utilizando segmentação de imagem, inteligência artificial e aplicação mobile. Dissertação de Mestrado, UFRN, 2025. <a href="https://repositorio.ufrn.br/items/93485c4a-8a5c-4a02-bba1-6b9b868a7d10" target="_blank" rel="noopener">repositorio.ufrn.br</a></p>
+      <p><b>LeukoCounter Pitch.</b> ICC'2018 Finals, Idiap Create Challenge, Martigny, 17/09/2018. <a href="https://portal.klewel.com/watch/webcast/icc2018-finals/talk/13/" target="_blank" rel="noopener">portal.klewel.com</a> · <a href="https://www.createchallenge.org/icc2018-selected-teams" target="_blank" rel="noopener">createchallenge.org</a></p>
+      <p><b>Deltadahl, S. et al.</b> Deep generative classification of blood cell morphology. <i>Nature Machine Intelligence</i>, 7, 1791–1803, 2025. <a href="https://doi.org/10.1038/s42256-025-01122-7" target="_blank" rel="noopener">doi:10.1038/s42256-025-01122-7</a></p>
+      <p><b>Liu, H. et al.</b> An expert-level vision-language model for multitask diagnostic morphology in clinical laboratories. <i>npj Digital Medicine</i>, 9, 687, 2026. <a href="https://doi.org/10.1038/s41746-026-02905-x" target="_blank" rel="noopener">doi:10.1038/s41746-026-02905-x</a></p>
+      <p><b>Wang, Y. et al.</b> PBSBench: A Multi-Level Vision-Language Framework and Benchmark for Hematopathology Whole Slide Image Interpretation. arXiv:2604.17570, 2026. <a href="https://arxiv.org/abs/2604.17570" target="_blank" rel="noopener">arxiv.org/abs/2604.17570</a></p>
+      <p><b>Chen, J. et al.</b> PathAgent: Toward Interpretable Analysis of Whole-slide Pathology Images via Large Language Model-based Agentic Reasoning. <i>ECCV</i>, 2026. <a href="https://github.com/G14nTDo4/PathAgent" target="_blank" rel="noopener">github.com/G14nTDo4/PathAgent</a></p>
+      <p><b>University College London.</b> Smart Microscope Navigation for Blood Film Analysis. XIP, 2026. <a href="https://xip.uclventures.com" target="_blank" rel="noopener">xip.uclventures.com</a></p>
+      <p><b>Zhang, F. et al.</b> Noninvasive real-time dynamic monitoring of white blood cells based on microscopic imaging and deep learning. <i>Computer Methods and Programs in Biomedicine</i>, 276, 109238, 2026. <a href="https://doi.org/10.1016/j.cmpb.2026.109238" target="_blank" rel="noopener">doi:10.1016/j.cmpb.2026.109238</a></p>
+      <p><b>Fan, B. E. et al.</b> Explainable, Generative and Agentic Artificial Intelligence for the Peripheral Blood Film. <i>International Journal of Laboratory Hematology</i>, 2026. <a href="https://doi.org/10.1111/ijlh.70182" target="_blank" rel="noopener">doi:10.1111/ijlh.70182</a></p>
+    </div>
+  </section>
+
+  <footer class="deck-footer">
+    <div class="brand"><span class="wordmark" aria-hidden="true">bl<svg class="o"><use href="#logo-rbc" width="100%" height="100%"/></svg><svg class="o"><use href="#logo-wbc" width="100%" height="100%"/></svg></span><span>· da contagem ao copiloto</span></div>
+    <div class="ctrl">
+      <span class="hint">← → navegar · F tela cheia</span>
+      <button id="prev" aria-label="Slide anterior">‹</button>
+      <span class="counter" id="counter">1 / 14</span>
+      <button id="next" aria-label="Próximo slide">›</button>
+    </div>
+  </footer>
+</div>
+
+<script>
+document.documentElement.classList.add('js');
+(function(){
+  /* ================= campos de microscópio ================= */
+  const NS = 'http://www.w3.org/2000/svg';
+  function el(tag, attrs, parent){
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function rng(seed){ return function(){ seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+  const NUC = '#5a3ea4';
+  function drawWBC(parent, w, rand){
+    const g = el('g', {transform:`translate(${w.x} ${w.y})`}, parent);
+    const r = w.r;
+    const cyto = {neu:'#f1e2ec', lin:'#cfe0f6', mon:'#ddd7ea', eos:'#f7ddcd'}[w.type];
+    el('circle', {r, fill:cyto, stroke:'#9a7db6', 'stroke-opacity':.55, 'stroke-width':1}, g);
+    if (w.type === 'neu'){
+      el('path', {d:`M${-r*.38},${-r*.12} Q${-r*.18},${-r*.42} ${r*.06},${-r*.34} Q${r*.36},${-r*.2} ${r*.34},${r*.14} Q${r*.24},${r*.4} ${-r*.08},${r*.36}`, stroke:NUC, 'stroke-width':r*.13, fill:'none', 'stroke-linecap':'round'}, g);
+      [[-.38,-.12,.31],[.06,-.34,.28],[.34,.14,.3],[-.08,.36,.26]].forEach(([x,y,s])=>el('circle',{cx:x*r,cy:y*r,r:s*r,fill:NUC},g));
+    } else if (w.type === 'lin'){
+      el('circle', {cx:r*.08, cy:r*.04, r:r*.78, fill:'#47308f'}, g);
+    } else if (w.type === 'mon'){
+      el('path', {d:`M${-r*.55},${-r*.05} C${-r*.55},${-r*.48} ${-r*.12},${-r*.56} ${r*.06},${-r*.3} C${r*.26},${-r*.56} ${r*.66},${-r*.42} ${r*.6},${r*.02} C${r*.56},${r*.42} ${r*.18},${r*.56} ${-r*.08},${r*.5} C${-r*.4},${r*.46} ${-r*.55},${r*.28} ${-r*.55},${-r*.05} Z`, fill:'#6b55ae'}, g);
+    } else if (w.type === 'eos'){
+      for (let i=0;i<46;i++){ const a = rand()*Math.PI*2, d = Math.sqrt(rand())*(r-3);
+        el('circle',{cx:(Math.cos(a)*d).toFixed(1), cy:(Math.sin(a)*d).toFixed(1), r:1.7, fill:'#ec8c4c'}, g); }
+      el('path',{d:`M${-r*.3},0 Q0,${-r*.25} ${r*.3},0`, stroke:NUC,'stroke-width':r*.14,fill:'none'},g);
+      el('circle',{cx:-r*.32,cy:0,r:r*.32,fill:NUC},g); el('circle',{cx:r*.32,cy:0,r:r*.32,fill:NUC},g);
+    }
+    if (w.label){
+      const pad = 6, s = r + pad, warn = !!w.warn;
+      const col = warn ? '#d48a16' : '#5b3df0';
+      el('rect', {x:-s, y:-s, width:2*s, height:2*s, rx:6, fill:'none', stroke:col, 'stroke-width':2.2, 'stroke-dasharray': warn ? '5 4' : 'none'}, g);
+      const tw = w.label.length * 5.9 + 12;
+      const ly = w.below ? s + 2 : -s - 18;
+      el('rect', {x:-s, y:ly, width:tw, height:16, rx:4, fill:col}, g);
+      const t = el('text', {x:-s + 6, y:ly + 11.6, 'font-size':10.5, fill:'#fff'}, g);
+      t.textContent = w.label;
+    }
+  }
+
+  function buildField(svg, opt){
+    const rand = rng(opt.seed || 1);
+    const id = svg.id, C = 200, R = 196;
+    const defs = el('defs', {}, svg);
+    const cp = el('clipPath', {id:id+'-clip'}, defs); el('circle', {cx:C, cy:C, r:R}, cp);
+    const g = el('g', {'clip-path':`url(#${id}-clip)`}, svg);
+    el('rect', {x:0, y:0, width:400, height:400, fill:'url(#g-field-bg)'}, g);
+    const cells = el('g', {class:'cells'}, g);
+    const wbcs = opt.wbcs || [];
+    const placed = wbcs.map(w => ({x:w.x, y:w.y, r:w.r + 2}));
+    const rbcs = [];
+    let tries = 0;
+    while (rbcs.length < (opt.rbc || 70) && tries < 9000){
+      tries++;
+      const rr = 13 + rand()*4.5;
+      const x = -14 + rand()*428, y = -14 + rand()*428;
+      if (Math.hypot(x-C, y-C) > R + 12) continue;
+      if (placed.some(p => Math.hypot(p.x-x, p.y-y) < (p.r + rr) * .93)) continue;
+      placed.push({x, y, r:rr}); rbcs.push({x, y, r:rr});
+      el('circle', {cx:x.toFixed(1), cy:y.toFixed(1), r:rr.toFixed(1),
+        fill: opt.hypo ? 'url(#g-rbc-hypo-field)' : 'url(#g-rbc-field)',
+        stroke:'#c25b66', 'stroke-opacity':.32, 'stroke-width':.8}, cells);
+    }
+    wbcs.forEach(w => drawWBC(cells, w, rand));
+    el('circle', {cx:C, cy:C, r:R, fill:'url(#g-vignette)'}, g);
+    if (opt.highlight){
+      let best = null, bd = 1e9;
+      rbcs.forEach(c => { const d = Math.hypot(c.x - opt.highlight.x, c.y - opt.highlight.y); if (d < bd){ bd = d; best = c; } });
+      if (best){
+        el('circle', {cx:best.x, cy:best.y, r:best.r + 6, fill:'none', stroke:'#1688c9', 'stroke-width':2.4, 'stroke-dasharray':'5 4'}, g);
+        const lbl = 'halo central > 1/3';
+        const tw = lbl.length * 5.9 + 12, lx = Math.min(best.x - tw/2, 392 - tw), ly = best.y + best.r + 10;
+        el('rect', {x:lx, y:ly, width:tw, height:16, rx:4, fill:'#1688c9'}, g);
+        const t = el('text', {x:lx + 6, y:ly + 11.6, 'font-size':10.5, fill:'#fff'}, g); t.textContent = lbl;
+      }
+    }
+    el('circle', {cx:C, cy:C, r:R, fill:'none', stroke:'rgba(255,255,255,.22)', 'stroke-width':2}, svg);
+    return svg;
+  }
+
+  buildField(document.getElementById('field-cover'), {seed:7, rbc:78, wbcs:[
+    {x:236, y:160, r:27, type:'neu', label:'Neutrófilo · 0,94'},
+    {x:128, y:268, r:19, type:'lin', label:'Linfócito · 0,88', below:true}
+  ]});
+  buildField(document.getElementById('field-ds-a'), {seed:21, rbc:60, wbcs:[{x:205, y:195, r:27, type:'neu'}]});
+  buildField(document.getElementById('field-ds-b'), {seed:21, rbc:60, wbcs:[{x:205, y:195, r:27, type:'neu'}]});
+  buildField(document.getElementById('field-op'), {seed:33, rbc:72, wbcs:[
+    {x:140, y:136, r:27, type:'neu', label:'Neutrófilo 0,96'},
+    {x:276, y:236, r:19, type:'lin', label:'Linfócito 0,91', below:true},
+    {x:120, y:292, r:25, type:'eos', label:'Eosinófilo 0,58 · revisar', warn:true, below:true}
+  ]});
+  buildField(document.getElementById('field-stu'), {seed:52, rbc:66, hypo:true, highlight:{x:200, y:170},
+    wbcs:[{x:268, y:286, r:19, type:'lin'}]});
+
+  /* ================= simulação do modo operador ================= */
+  const NAMES = ['Neutrófilos','Linfócitos','Monócitos','Eosinófilos','Basófilos'];
+  const PH = [
+    {a:'FOCO', blur:true, n:52, d:[31,15,4,1,1], u:null, cov:35, q:'baixa', msg:'A imagem apresenta baixa qualidade; ajuste o foco.'},
+    {a:'MOVER', blur:false, n:64, d:[38,18,5,2,1], u:.12, cov:42, q:'boa', msg:'A região atual já foi suficientemente observada; mova para uma região adjacente.'},
+    {a:'CONTINUAR', blur:false, n:78, d:[46,22,6,3,1], u:.31, cov:55, q:'boa', msg:'A incerteza na classificação dos leucócitos permanece elevada; continue a aquisição.'},
+    {a:'FINALIZAR', blur:false, n:100, d:[59,28,8,4,1], u:.09, cov:71, q:'boa', msg:'A contagem atingiu o critério definido; a análise pode ser finalizada.'}
+  ];
+  const $ = id => document.getElementById(id);
+  const dist = $('op-dist');
+  NAMES.forEach(nm => { const li = document.createElement('li'); li.innerHTML = `<span>${nm}</span><span class="bar"><i></i></span><b>0</b>`; dist.appendChild(li); });
+  const fmt = v => v.toFixed(2).replace('.', ',');
+  let phase = 1, timer = null;
+  function setPhase(p){
+    phase = p; const s = PH[p];
+    $('field-op').classList.toggle('blurred', s.blur);
+    $('op-action').textContent = s.a;
+    $('op-count').textContent = s.n + ' / 100';
+    $('op-count-bar').style.width = s.n + '%';
+    [...dist.children].forEach((li, i) => { li.querySelector('i').style.width = (s.d[i] / 60 * 100) + '%'; li.querySelector('b').textContent = s.d[i]; });
+    const um = $('op-unc-m');
+    if (s.u === null){ $('op-unc').textContent = 'indisponível'; $('op-unc-bar').style.width = '0%'; um.classList.remove('warn'); }
+    else { const hi = s.u >= .2; $('op-unc').textContent = (hi ? '▲ elevada · ' : 'baixa · ') + fmt(s.u); $('op-unc-bar').style.width = Math.min(100, s.u / .5 * 100) + '%'; um.classList.toggle('warn', hi); }
+    $('op-cov').textContent = s.cov + '%'; $('op-cov-bar').style.width = s.cov + '%';
+    const q = $('op-q'); q.className = 'status ' + (s.q === 'boa' ? 'ok' : 'warn'); q.textContent = (s.q === 'boa' ? '● boa' : '▲ baixa');
+    const m = $('op-msg'); m.style.opacity = 0; setTimeout(() => { m.textContent = s.msg; m.style.opacity = 1; }, 180);
+    document.querySelectorAll('#op-steps .stepbtn').forEach(b => b.classList.toggle('on', +b.dataset.p === p));
+  }
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function startCycle(){ stopCycle(); if (!reduce) timer = setInterval(() => setPhase((phase + 1) % PH.length), 4200); }
+  function stopCycle(){ if (timer){ clearInterval(timer); timer = null; } }
+  document.querySelectorAll('#op-steps .stepbtn').forEach(b => b.addEventListener('click', () => { setPhase(+b.dataset.p); startCycle(); }));
+  setPhase(1);
+
+  /* ================= navegação dos slides ================= */
+  const slides = [...document.querySelectorAll('.slide')];
+  const stage = $('stage'), counter = $('counter'), progress = $('progress');
+  const scrollMQ = matchMedia('(max-width: 900px), (max-aspect-ratio: 1/1)');
+  const opIndex = slides.findIndex(s => s.querySelector('#field-op'));
+  let cur = 0;
+
+  slides.forEach((s, i) => { s.setAttribute('role', 'group'); s.setAttribute('aria-roledescription', 'slide');
+    s.setAttribute('aria-label', `${i + 1} de ${slides.length}: ${s.dataset.title || ''}`); });
+
+  function fit(){
+    if (scrollMQ.matches){ stage.style.transform = ''; return; }
+    const k = Math.min(innerWidth / 1600, innerHeight / 900);
+    stage.style.transform = `translate(-50%,-50%) scale(${k})`;
+  }
+  function go(i, fromHash){
+    cur = Math.max(0, Math.min(slides.length - 1, i));
+    const scroll = scrollMQ.matches;
+    slides.forEach((s, j) => { s.classList.toggle('active', j === cur); if (scroll) s.removeAttribute('inert'); else s.toggleAttribute('inert', j !== cur); });
+    counter.textContent = `${cur + 1} / ${slides.length}`;
+    progress.style.width = ((cur + 1) / slides.length * 100) + '%';
+    if (!fromHash) history.replaceState(null, '', '#' + (cur + 1));
+    if (scroll || cur === opIndex) startCycle(); else stopCycle();
+  }
+  function fromHash(){ const n = parseInt(location.hash.slice(1), 10); return isNaN(n) ? 0 : n - 1; }
+
+  document.addEventListener('keydown', e => {
+    if (scrollMQ.matches || e.altKey || e.ctrlKey || e.metaKey) return;
+    const onBtn = e.target.closest && e.target.closest('button');
+    if (onBtn && (e.key === ' ' || e.key === 'Enter')) return;
+    if (['ArrowRight','PageDown',' ','ArrowDown'].includes(e.key)){ e.preventDefault(); go(cur + 1); }
+    else if (['ArrowLeft','PageUp','ArrowUp'].includes(e.key)){ e.preventDefault(); go(cur - 1); }
+    else if (e.key === 'Home'){ e.preventDefault(); go(0); }
+    else if (e.key === 'End'){ e.preventDefault(); go(slides.length - 1); }
+    else if (e.key === 'f' || e.key === 'F'){
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+      else document.exitFullscreen && document.exitFullscreen();
+    }
+  });
+  $('prev').addEventListener('click', () => go(cur - 1));
+  $('next').addEventListener('click', () => go(cur + 1));
+  let tx = null, ty = null;
+  document.addEventListener('touchstart', e => { tx = e.touches[0].clientX; ty = e.touches[0].clientY; }, {passive:true});
+  document.addEventListener('touchend', e => {
+    if (tx === null || scrollMQ.matches) return;
+    const dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) go(cur + (dx < 0 ? 1 : -1));
+    tx = ty = null;
+  });
+  addEventListener('hashchange', () => go(fromHash(), true));
+  addEventListener('resize', fit);
+  scrollMQ.addEventListener ? scrollMQ.addEventListener('change', () => { fit(); go(cur, true); }) : null;
+  addEventListener('beforeprint', () => slides.forEach(s => s.removeAttribute('inert')));
+  addEventListener('afterprint', () => go(cur, true));
+
+  fit();
+  go(fromHash(), true);
+})();
+</script>
+</body>
+</html>
